@@ -20,7 +20,7 @@ JSLinuxはビルド不要で即座に動作します：
 
 ```bash
 # リポジトリクローン
-git clone --recursive https://github.com/taiga/linux-web-emulators.git
+git clone --recursive https://github.com/webemu-user/linux-web-emulators.git
 cd linux-web-emulators
 
 # JSLinuxを確認
