@@ -1,0 +1,12 @@
+[submodule "v86"]
+	path = v86
+	url = https://github.com/copy/v86.git
+[submodule "jslinux"]
+	path = jslinux
+	url = https://github.com/jslinux/jslinux.git
+[submodule "webvm"]
+	path = webvm
+	url = https://github.com/leaningtech/webvm.git
+[submodule "pcjs"]
+	path = pcjs
+	url = https://github.com/jeffpar/pcjs.git

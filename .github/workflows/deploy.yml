@@ -1,0 +1,183 @@
+name: Build and Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+env:
+  NODE_VERSION: '20'
+  RUST_VERSION: 'stable'
+
+jobs:
+  build-jslinux:
+    name: Build JSLinux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup JSLinux
+        run: |
+          mkdir -p public/jslinux
+          cp -r jslinux/* public/jslinux/
+      - name: Upload JSLinux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jslinux
+          path: public/jslinux
+          retention-days: 1
+
+  build-v86:
+    name: Build v86
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            v86/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('v86/Cargo.lock') }}
+      - name: Build v86
+        working-directory: v86
+        run: make -j$(nproc) all
+      - name: Prepare v86 deployment
+        run: |
+          mkdir -p public/v86
+          cp -r v86/build/* public/v86/
+          cp v86/index.html public/v86/
+          cp v86/v86.css public/v86/
+          cp -r v86/bios public/v86/
+      - name: Upload v86 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v86
+          path: public/v86
+          retention-days: 1
+
+  build-webvm:
+    name: Build WebVM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: webvm/package-lock.json
+      - name: Install dependencies
+        working-directory: webvm
+        run: npm ci
+      - name: Build WebVM
+        working-directory: webvm
+        run: npm run build
+      - name: Prepare WebVM deployment
+        run: |
+          mkdir -p public/webvm
+          cp -r webvm/build/* public/webvm/
+      - name: Upload WebVM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: webvm
+          path: public/webvm
+          retention-days: 1
+
+  build-pcjs:
+    name: Build PCjs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: pcjs/package-lock.json
+      - name: Install dependencies
+        working-directory: pcjs
+        run: npm ci
+      - name: Build PCjs
+        working-directory: pcjs
+        run: npm run build
+      - name: Prepare PCjs deployment
+        run: |
+          mkdir -p public/pcjs
+          # PCjs outputs to _site or dist - check both
+          if [ -d "pcjs/_site" ]; then
+            cp -r pcjs/_site/* public/pcjs/
+          elif [ -d "pcjs/dist" ]; then
+            cp -r pcjs/dist/* public/pcjs/
+          else
+            echo "::warning::PCjs build output not found in _site or dist"
+            find pcjs -maxdepth 2 -type d \( -name "_site" -o -name "dist" \)
+          fi
+      - name: Upload PCjs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pcjs
+          path: public/pcjs
+          retention-days: 1
+
+  build-landing:
+    name: Build Landing Page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare landing page
+        run: |
+          mkdir -p public
+          cp index.html public/
+          cp _headers public/
+          cp _redirects public/
+      - name: Upload landing artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: landing
+          path: public
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Cloudflare Pages
+    needs: [build-jslinux, build-v86, build-webvm, build-pcjs, build-landing]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: public
+          merge-multiple: true
+      - name: Verify structure
+        run: |
+          ls -la public/
+          echo "=== v86 ===" && ls -la public/v86/ 2>/dev/null || echo "v86 not found"
+          echo "=== jslinux ===" && ls -la public/jslinux/ 2>/dev/null || echo "jslinux not found"
+          echo "=== webvm ===" && ls -la public/webvm/ 2>/dev/null || echo "webvm not found"
+          echo "=== pcjs ===" && ls -la public/pcjs/ 2>/dev/null || echo "pcjs not found"
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: linux-web-emulators
+          directory: public
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          branch: main

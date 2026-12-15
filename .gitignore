@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+target/
+Cargo.lock
+
+# Build outputs
+public/
+build/
+dist/
+_site/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local config
+.env
+.env.local
+.wrangler/
+
+# Submodules (tracked via .gitmodules)
+# v86/
+# jslinux/
+# webvm/
+# pcjs/

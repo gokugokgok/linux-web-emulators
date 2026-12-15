@@ -1,0 +1,5 @@
+# Cloudflare Pages redirects for emulator routes
+/v86/*        /v86/:splat  200
+/jslinux/*    /jslinux/:splat  200
+/webvm/*      /webvm/:splat  200
+/pcjs/*       /pcjs/:splat  200
